@@ -74,9 +74,12 @@ async function fetchPriceQuotes() {
 		const res = await fetch(PRICE_URL);
 		if (!res.ok) throw new Error(String(res.status));
 		const quotes = await res.json();
+		const bitcoin = quotes.find(coin => coin.symbol === "BTC");
+		const ethereum = quotes.find(coin => coin.symbol === "ETH");
+		if (Number.isNaN(Number(bitcoin.price_usd)) || Number.isNaN(Number(ethereum.price_usd))) throw new Error("unusable price");
 		return {
-			bitcoin: quotes.find(coin => coin.symbol === "BTC"),
-			ethereum: quotes.find(coin => coin.symbol === "ETH")
+			bitcoin,
+			ethereum
 		};
 	} catch {
 		const res = await fetch(FALLBACK_PRICE_URL);
