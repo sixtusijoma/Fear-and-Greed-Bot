@@ -17,9 +17,9 @@
 const { TwitterApi } = require("twitter-api-v2");
 
 const FNG_URL = "https://api.alternative.me/fng/";
-// Coinlore ids: 90 = Bitcoin, 80 = Ethereum. Bitstamp is the fallback.
-const PRICE_URL = "https://api.coinlore.net/api/ticker/?id=90,80";
-const FALLBACK_PRICE_URL = "https://www.bitstamp.net/api/v2/ticker/";
+// Bitstamp is primary. Coinlore ids: 90 = Bitcoin, 80 = Ethereum.
+const PRICE_URL = "https://www.bitstamp.net/api/v2/ticker/";
+const FALLBACK_PRICE_URL = "https://api.coinlore.net/api/ticker/?id=90,80";
 
 const CREDENTIAL_VARS = ["CONSUMER_KEY", "CONSUMER_SECRET", "ACCESS_TOKEN", "ACCESS_TOKEN_SECRET"];
 
@@ -74,12 +74,11 @@ async function fetchPriceQuotes() {
 		const res = await fetch(PRICE_URL);
 		if (!res.ok) throw new Error(String(res.status));
 		const quotes = await res.json();
-		const bitcoin = quotes.find(coin => coin.symbol === "BTC");
-		const ethereum = quotes.find(coin => coin.symbol === "ETH");
-		if (Number.isNaN(Number(bitcoin.price_usd)) || Number.isNaN(Number(ethereum.price_usd))) throw new Error("unusable price");
+		const bitcoin = quotes.find(coin => coin.pair === "BTC/USD");
+		const ethereum = quotes.find(coin => coin.pair === "ETH/USD");
 		return {
-			bitcoin,
-			ethereum
+			bitcoin: { price_usd: bitcoin.last, percent_change_24h: bitcoin.percent_change_24 },
+			ethereum: { price_usd: ethereum.last, percent_change_24h: ethereum.percent_change_24 }
 		};
 	} catch {
 		const res = await fetch(FALLBACK_PRICE_URL);
@@ -87,11 +86,12 @@ async function fetchPriceQuotes() {
 			throw new Error("Price fetch failed: " + res.status);
 		}
 		const quotes = await res.json();
-		const bitcoin = quotes.find(coin => coin.pair === "BTC/USD");
-		const ethereum = quotes.find(coin => coin.pair === "ETH/USD");
+		const bitcoin = quotes.find(coin => coin.symbol === "BTC");
+		const ethereum = quotes.find(coin => coin.symbol === "ETH");
+		if (Number.isNaN(Number(bitcoin.price_usd)) || Number.isNaN(Number(ethereum.price_usd))) throw new Error("unusable price");
 		return {
-			bitcoin: { price_usd: bitcoin.last, percent_change_24h: bitcoin.percent_change_24 },
-			ethereum: { price_usd: ethereum.last, percent_change_24h: ethereum.percent_change_24 }
+			bitcoin,
+			ethereum
 		};
 	}
 }
