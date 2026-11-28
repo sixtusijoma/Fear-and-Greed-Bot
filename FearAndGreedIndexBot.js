@@ -17,8 +17,10 @@
 const { TwitterApi } = require("twitter-api-v2");
 
 const FNG_URL = "https://api.alternative.me/fng/";
-// Bitstamp is primary. Coinlore ids: 90 = Bitcoin, 80 = Ethereum.
+// Bitstamp is primary, then Coinbase. Coinlore ids: 90 = Bitcoin, 80 = Ethereum.
 const PRICE_URL = "https://www.bitstamp.net/api/v2/ticker/";
+const COINBASE_BTC_URL = "https://api.coinbase.com/api/v3/brokerage/market/products/BTC-USD";
+const COINBASE_ETH_URL = "https://api.coinbase.com/api/v3/brokerage/market/products/ETH-USD";
 const FALLBACK_PRICE_URL = "https://api.coinlore.net/api/ticker/?id=90,80";
 
 const CREDENTIAL_VARS = ["CONSUMER_KEY", "CONSUMER_SECRET", "ACCESS_TOKEN", "ACCESS_TOKEN_SECRET"];
@@ -81,18 +83,33 @@ async function fetchPriceQuotes() {
 			ethereum: { price_usd: ethereum.last, percent_change_24h: ethereum.percent_change_24 }
 		};
 	} catch {
-		const res = await fetch(FALLBACK_PRICE_URL);
-		if (!res.ok) {
-			throw new Error("Price fetch failed: " + res.status);
+		try {
+			const [btcRes, ethRes] = await Promise.all([
+				fetch(COINBASE_BTC_URL),
+				fetch(COINBASE_ETH_URL)
+			]);
+			if (!btcRes.ok) throw new Error(String(btcRes.status));
+			if (!ethRes.ok) throw new Error(String(ethRes.status));
+			const bitcoin = await btcRes.json();
+			const ethereum = await ethRes.json();
+			return {
+				bitcoin: { price_usd: bitcoin.price, percent_change_24h: bitcoin.price_percentage_change_24h },
+				ethereum: { price_usd: ethereum.price, percent_change_24h: ethereum.price_percentage_change_24h }
+			};
+		} catch {
+			const res = await fetch(FALLBACK_PRICE_URL);
+			if (!res.ok) {
+				throw new Error("Price fetch failed: " + res.status);
+			}
+			const quotes = await res.json();
+			const bitcoin = quotes.find(coin => coin.symbol === "BTC");
+			const ethereum = quotes.find(coin => coin.symbol === "ETH");
+			if (Number.isNaN(Number(bitcoin.price_usd)) || Number.isNaN(Number(ethereum.price_usd))) throw new Error("unusable price");
+			return {
+				bitcoin,
+				ethereum
+			};
 		}
-		const quotes = await res.json();
-		const bitcoin = quotes.find(coin => coin.symbol === "BTC");
-		const ethereum = quotes.find(coin => coin.symbol === "ETH");
-		if (Number.isNaN(Number(bitcoin.price_usd)) || Number.isNaN(Number(ethereum.price_usd))) throw new Error("unusable price");
-		return {
-			bitcoin,
-			ethereum
-		};
 	}
 }
 
